@@ -9,7 +9,7 @@ var SpeechSynthesis = function() {
     this._voices = null;
     var that = this;
     var successCallback = function(data) {
-    	that._voices = new SpeechSynthesisVoiceList(data);
+    	that._voices = data;
     };
     exec(successCallback, null, "SpeechSynthesis", "startup", []);
 };

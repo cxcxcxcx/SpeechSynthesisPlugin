@@ -74,10 +74,10 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
 
                 float volume = (float)utterance.optDouble("volume", 0.5);
                 // how to set volume
-                
+
                 float rate = (float)utterance.optDouble("rate", 1.0);
                 mTts.setSpeechRate(rate);
-                
+
                 if (isReady()) {
                     HashMap<String, String> map = null;
                     map = new HashMap<String, String>();
@@ -140,8 +140,8 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
                 startupCallbackContext.sendPluginResult(pluginResult);
             }
 
-			
-			
+
+
             else if (action.equals("shutdown")) {
                 if (mTts != null) {
                     mTts.shutdown();
@@ -158,6 +158,7 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
             }
             return true;
         } catch (JSONException e) {
+          Log.e(LOG_TAG, "Something is wrong", e);
             callbackContext.sendPluginResult(new PluginResult(PluginResult.Status.JSON_EXCEPTION));
         }
         return false;
@@ -175,7 +176,8 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
                 voice = new JSONObject();
                 try {
                     voice.put("voiceURI", v.getName());
-                    voice.put("name", locale.getDisplayLanguage(locale) + " " + locale.getDisplayCountry(locale));
+                    // voice.put("name", locale.getDisplayLanguage(locale) + " " + locale.getDisplayCountry(locale));
+                    voice.put("name", v.getName());
                     //voice.put("features", v.getFeatures());
                     //voice.put("displayName", locale.getDisplayLanguage(locale) + " " + locale.getDisplayCountry(locale));
                     voice.put("lang", locale.getLanguage()+"-"+locale.getCountry());
@@ -256,8 +258,8 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
         if (mTts != null && status == TextToSpeech.SUCCESS) {
             state = SpeechSynthesis.STARTED;
             getVoices(this.startupCallbackContext);
-            
-            
+
+
 //                Putting this code in hear as a place holder. When everything moves to API level 15 or greater
 //                we'll switch over to this way of tracking progress.
 //                mTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -267,7 +269,7 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
 //                        Log.d(LOG_TAG, "got completed utterance");
 //                        PluginResult result = new PluginResult(PluginResult.Status.OK);
 //                        result.setKeepCallback(false);
-//                        callbackContext.sendPluginResult(result);        
+//                        callbackContext.sendPluginResult(result);
 //                    }
 //
 //                    @Override
@@ -275,14 +277,14 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
 //                        Log.d(LOG_TAG, "got utterance error");
 //                        PluginResult result = new PluginResult(PluginResult.Status.ERROR);
 //                        result.setKeepCallback(false);
-//                        callbackContext.sendPluginResult(result);        
+//                        callbackContext.sendPluginResult(result);
 //                    }
 //
 //                    @Override
 //                    public void onStart(String utteranceId) {
 //                        Log.d(LOG_TAG, "started talking");
 //                    }
-//                    
+//
 //                });
         }
         else if (status == TextToSpeech.ERROR) {
