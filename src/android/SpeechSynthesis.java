@@ -1,5 +1,6 @@
 package org.apache.cordova.speech;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -7,16 +8,19 @@ import java.util.ArrayList;
 import java.util.AbstractList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import android.os.Build;
+import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.TextToSpeech.OnInitListener;
-import android.speech.tts.TextToSpeech.OnUtteranceCompletedListener;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Log;
 
@@ -24,7 +28,7 @@ import org.apache.cordova.CallbackContext;
 import org.apache.cordova.CordovaPlugin;
 import org.apache.cordova.PluginResult;
 
-public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, OnUtteranceCompletedListener {
+public class SpeechSynthesis extends CordovaPlugin implements OnInitListener {
 
     private static final String LOG_TAG = "TTS";
     private static final int STOPPED = 0;
@@ -33,7 +37,13 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
     private TextToSpeech mTts = null;
     private int state = STOPPED;
     private CallbackContext startupCallbackContext;
-    private CallbackContext callbackContext;
+    /**
+     * Each speak() keeps its own callback, keyed by utterance id (= its callback id).
+     * Events used to go to whichever plugin call came last, so after any cancel / pause /
+     * overlapping speak an utterance's "end" reached a different utterance and the real one
+     * never ended (the JS watchdog then reported local_stuck).
+     */
+    private final Map<String, CallbackContext> pending = new ConcurrentHashMap<String, CallbackContext>();
 
     private Set<Voice> voiceList = null;
 
@@ -43,7 +53,6 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
     public boolean execute(String action, JSONArray args, CallbackContext callbackContext) {
         PluginResult.Status status = PluginResult.Status.OK;
         String result = "";
-        this.callbackContext = callbackContext;
 
         try {
             if (action.equals("speak")) {
@@ -79,20 +88,19 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
                 mTts.setSpeechRate(rate);
 
                 if (isReady()) {
-                    HashMap<String, String> map = null;
-                    map = new HashMap<String, String>();
-                    map.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, callbackContext.getCallbackId());
-                    JSONObject event = new JSONObject();
-                    event.put("type","start");
-                    event.put("charIndex",0);
-                    event.put("elapsedTime",0);
-                    event.put("name","");
-                    PluginResult pr = new PluginResult(PluginResult.Status.OK, event);
+                    // "start" comes from UtteranceProgressListener.onStart, when audio really begins.
+                    String utteranceId = callbackContext.getCallbackId();
+                    pending.put(utteranceId, callbackContext);
+                    PluginResult pr = new PluginResult(PluginResult.Status.NO_RESULT);
                     pr.setKeepCallback(true);
                     callbackContext.sendPluginResult(pr);
-                    mTts.speak(text, TextToSpeech.QUEUE_ADD, map);
+                    // ERROR here (engine died, text too long …) produces no listener callback at all.
+                    if (mTts.speak(text, TextToSpeech.QUEUE_ADD, null, utteranceId) != TextToSpeech.SUCCESS) {
+                        pending.remove(utteranceId);
+                        fireErrorEvent(callbackContext, "synthesis-failed");
+                    }
                 } else {
-                    fireErrorEvent(callbackContext);
+                    fireErrorEvent(callbackContext, "synthesis-unavailable");
                 }
             } else if (action.equals("cancel")) {
                 if (isReady()) {
@@ -100,9 +108,10 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
                     map = new HashMap<String, String>();
                     //map.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, callbackId);
                     mTts.speak("", TextToSpeech.QUEUE_FLUSH, map);
+                    endAllPending();
                     fireEndEvent(callbackContext);
                 } else {
-                    fireErrorEvent(callbackContext);
+                    fireErrorEvent(callbackContext, "synthesis-unavailable");
                 }
             } else if (action.equals("pause")) {
                 Log.d(LOG_TAG, "Not implemented yet");
@@ -111,21 +120,24 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
             } else if (action.equals("stop")) {
                 if (isReady()) {
                     mTts.stop();
+                    endAllPending();
                     callbackContext.sendPluginResult(new PluginResult(status, result));
                 } else {
-                    fireErrorEvent(callbackContext);
+                    fireErrorEvent(callbackContext, "synthesis-unavailable");
                 }
             } else if (action.equals("silence")) {
                 if (isReady()) {
-                    HashMap<String, String> map = null;
-                    map = new HashMap<String, String>();
-                    map.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, callbackContext.getCallbackId());
-                    mTts.playSilence(args.getLong(0), TextToSpeech.QUEUE_ADD, map);
+                    String utteranceId = callbackContext.getCallbackId();
+                    pending.put(utteranceId, callbackContext);
                     PluginResult pr = new PluginResult(PluginResult.Status.NO_RESULT);
                     pr.setKeepCallback(true);
                     callbackContext.sendPluginResult(pr);
+                    if (mTts.playSilentUtterance(args.getLong(0), TextToSpeech.QUEUE_ADD, utteranceId) != TextToSpeech.SUCCESS) {
+                        pending.remove(utteranceId);
+                        fireErrorEvent(callbackContext, "synthesis-failed");
+                    }
                 } else {
-                    fireErrorEvent(callbackContext);
+                    fireErrorEvent(callbackContext, "synthesis-unavailable");
                 }
             } else if (action.equals("startup")) {
                 this.startupCallbackContext = callbackContext;
@@ -215,7 +227,31 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
         PluginResult result = new PluginResult(PluginResult.Status.OK, voices);
         result.setKeepCallback(false);
         startupCallbackContext.sendPluginResult(result);
-        mTts.setOnUtteranceCompletedListener(this);
+    }
+
+    /** Flushed utterances: end them now instead of waiting for onStop, which arrives on another thread. */
+    private void endAllPending() {
+        for (String id : new ArrayList<String>(pending.keySet())) {
+            CallbackContext ctx = pending.remove(id);
+            if (ctx != null) {
+                fireEndEvent(ctx);
+            }
+        }
+    }
+
+    private void fireStartEvent(CallbackContext callbackContext) {
+        JSONObject event = new JSONObject();
+        try {
+            event.put("type","start");
+            event.put("charIndex",0);
+            event.put("elapsedTime",0);
+            event.put("name","");
+        } catch (JSONException e) {
+            // this will never happen
+        }
+        PluginResult pr = new PluginResult(PluginResult.Status.OK, event);
+        pr.setKeepCallback(true);
+        callbackContext.sendPluginResult(pr);
     }
 
     private void fireEndEvent(CallbackContext callbackContext) {
@@ -230,14 +266,32 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
         callbackContext.sendPluginResult(pr);
     }
 
-    private void fireErrorEvent(CallbackContext callbackContext)
-            throws JSONException {
+    /** @param code a SpeechSynthesisErrorEvent.error value, so JS can tell failures apart. */
+    private void fireErrorEvent(CallbackContext callbackContext, String code) {
         JSONObject error = new JSONObject();
-        error.put("type","error");
-        error.put("charIndex",0);
-        error.put("elapsedTime",0);
-        error.put("name","");
+        try {
+            error.put("type","error");
+            error.put("error",code);
+            error.put("charIndex",0);
+            error.put("elapsedTime",0);
+            error.put("name","");
+        } catch (JSONException e) {
+            // this will never happen
+        }
         callbackContext.sendPluginResult(new PluginResult(PluginResult.Status.ERROR, error));
+    }
+
+    /** Map TextToSpeech.ERROR_* to the Web Speech error names. */
+    private static String errorName(int errorCode) {
+        switch (errorCode) {
+            case TextToSpeech.ERROR_SERVICE: return "synthesis-unavailable";
+            case TextToSpeech.ERROR_OUTPUT: return "audio-hardware";
+            case TextToSpeech.ERROR_NETWORK:
+            case TextToSpeech.ERROR_NETWORK_TIMEOUT: return "network";
+            case TextToSpeech.ERROR_INVALID_REQUEST: return "invalid-argument";
+            case TextToSpeech.ERROR_NOT_INSTALLED_YET: return "voice-unavailable";
+            default: return "synthesis-failed";
+        }
     }
 
     /**
@@ -257,35 +311,47 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
     public void onInit(int status) {
         if (mTts != null && status == TextToSpeech.SUCCESS) {
             state = SpeechSynthesis.STARTED;
+            mTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(String utteranceId) {
+                    CallbackContext ctx = utteranceId == null ? null : pending.get(utteranceId);
+                    if (ctx != null) {
+                        fireStartEvent(ctx);
+                    }
+                }
+
+                @Override
+                public void onDone(String utteranceId) {
+                    CallbackContext ctx = utteranceId == null ? null : pending.remove(utteranceId);
+                    if (ctx != null) {
+                        fireEndEvent(ctx);
+                    }
+                }
+
+                @Override
+                public void onError(String utteranceId) {
+                    onError(utteranceId, TextToSpeech.ERROR);
+                }
+
+                @Override
+                public void onError(String utteranceId, int errorCode) {
+                    Log.w(LOG_TAG, "utterance error " + errorCode);
+                    CallbackContext ctx = utteranceId == null ? null : pending.remove(utteranceId);
+                    if (ctx != null) {
+                        fireErrorEvent(ctx, errorName(errorCode));
+                    }
+                }
+
+                @Override
+                public void onStop(String utteranceId, boolean interrupted) {
+                    // Normally already ended by endAllPending(); kept for stops we did not start.
+                    CallbackContext ctx = utteranceId == null ? null : pending.remove(utteranceId);
+                    if (ctx != null) {
+                        fireEndEvent(ctx);
+                    }
+                }
+            });
             getVoices(this.startupCallbackContext);
-
-
-//                Putting this code in hear as a place holder. When everything moves to API level 15 or greater
-//                we'll switch over to this way of tracking progress.
-//                mTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-//
-//                    @Override
-//                    public void onDone(String utteranceId) {
-//                        Log.d(LOG_TAG, "got completed utterance");
-//                        PluginResult result = new PluginResult(PluginResult.Status.OK);
-//                        result.setKeepCallback(false);
-//                        callbackContext.sendPluginResult(result);
-//                    }
-//
-//                    @Override
-//                    public void onError(String utteranceId) {
-//                        Log.d(LOG_TAG, "got utterance error");
-//                        PluginResult result = new PluginResult(PluginResult.Status.ERROR);
-//                        result.setKeepCallback(false);
-//                        callbackContext.sendPluginResult(result);
-//                    }
-//
-//                    @Override
-//                    public void onStart(String utteranceId) {
-//                        Log.d(LOG_TAG, "started talking");
-//                    }
-//
-//                });
         }
         else if (status == TextToSpeech.ERROR) {
             state = SpeechSynthesis.STOPPED;
@@ -302,12 +368,5 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener, On
         if (mTts != null) {
             mTts.shutdown();
         }
-    }
-
-    /**
-     * Once the utterance has completely been played call the speak's success callback
-     */
-    public void onUtteranceCompleted(String utteranceId) {
-        fireEndEvent(callbackContext);
     }
 }
