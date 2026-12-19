@@ -2,6 +2,7 @@ package org.apache.cordova.speech;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.ArrayList;
@@ -69,7 +70,7 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener {
                         voiceCode = voice.optString("voiceURI", null);
                     }
                 }
-                if (voiceCode != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                if (voiceCode != null && this.voiceList != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     for (Voice v : this.voiceList) {
                         if (voiceCode.equals(v.getName())) {
                             mTts.setVoice(v);
@@ -182,9 +183,16 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener {
         //List<TextToSpeech.EngineInfo> engines = mTts.getEngines();
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            this.voiceList = mTts.getVoices();
-            for (Voice v : this.voiceList) {
-                Locale locale = v.getLocale();
+            // getVoices() returns null when the engine has no voice list or the call fails
+            // (seen on a ZTE Z2472, Android 15, right after a successful onInit). This runs on
+            // the main thread from onInit, so an NPE here crashed the app; report no voices instead.
+            Set<Voice> engineVoices = mTts.getVoices();
+            this.voiceList = engineVoices;
+            for (Voice v : engineVoices == null ? new HashSet<Voice>() : engineVoices) {
+                Locale locale = v == null ? null : v.getLocale();
+                if (locale == null) {
+                    continue;
+                }
                 voice = new JSONObject();
                 try {
                     voice.put("voiceURI", v.getName());
