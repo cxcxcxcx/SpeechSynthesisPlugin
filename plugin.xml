@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<plugin xmlns="http://www.phonegap.com/ns/plugins/1.0" id="phonegap-plugin-speech-synthesis" version="0.1.3">
+<plugin xmlns="http://www.phonegap.com/ns/plugins/1.0" id="phonegap-plugin-speech-synthesis" version="0.2.0">
   <name>SpeechSynthesis</name>
   <description>Cordova Speech Synthesis Plugin</description>
   <license>MIT</license>
@@ -25,6 +25,23 @@
     </js-module>
     <js-module src="www/SpeechSynthesisVoiceList.js" name="SpeechSynthesisVoiceList">
       <clobbers target="SpeechSynthesisVoiceList"/>
+    </js-module>
+  </platform>
+  <platform name="ios">
+    <config-file target="config.xml" parent="/*">
+      <feature name="SpeechSynthesis">
+        <param name="ios-package" value="PGSpeechSynthesis"/>
+      </feature>
+    </config-file>
+    <header-file src="src/ios/PGSpeechSynthesis.h"/>
+    <source-file src="src/ios/PGSpeechSynthesis.m"/>
+    <framework src="AVFoundation.framework"/>
+    <!-- Not <clobbers>: WebKit's window.speechSynthesis can't be assigned; install-ios.js defines it. -->
+    <js-module src="www/SpeechSynthesis.js" name="SpeechSynthesis"/>
+    <js-module src="www/SpeechSynthesisUtterance.js" name="SpeechSynthesisUtterance"/>
+    <js-module src="www/SpeechSynthesisVoiceList.js" name="SpeechSynthesisVoiceList"/>
+    <js-module src="www/install-ios.js" name="InstallIos">
+      <runs/>
     </js-module>
   </platform>
 </plugin>

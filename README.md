@@ -2,6 +2,16 @@
 
 W3C Web Speech API - Speech synthesis plugin for PhoneGap
 
+- **Android**: `TextToSpeech`, every voice of the installed engines.
+- **iOS** (0.2.0): `AVSpeechSynthesizer` instead of WKWebView's own `speechSynthesis`, which lists Apple's
+  system voices only (WebKit keeps a voice only when `isSystemVoice`). This one lists every voice the app
+  may use: downloaded Enhanced / Premium voices and voices of Speech Synthesis Provider extensions
+  (iOS 17+, e.g. Piper). Not listed: novelty voices, Personal Voice. `voiceURI` is
+  `AVSpeechSynthesisVoice.identifier`, as in WebKit; each voice also has `quality`
+  (`default` / `enhanced` / `premium`) and `default` (the voice iOS picks for that language). The list is
+  sent again, with a `voiceschanged` event, whenever voices are added or removed (iOS 17+).
+  Events per utterance: `start`, `end` (also when cancelled), `boundary` (words), `pause`, `resume`.
+
 # Installation
 
 ## Phone Gap
