@@ -142,6 +142,11 @@ SpeechSynthesis.prototype.resume = function() {
     exec(null, null, "SpeechSynthesis", "resume", []);
 };
 
+// iOS only (not Web Speech): open the app's page in Settings, from where the user reaches the voices.
+SpeechSynthesis.prototype.openSettings = function(success, error) {
+    exec(success || null, error || null, "SpeechSynthesis", "openSettings", []);
+};
+
 SpeechSynthesis.prototype.getVoices = function() {
 	return this._voices;
 };

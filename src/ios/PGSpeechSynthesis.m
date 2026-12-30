@@ -221,6 +221,18 @@ static AVSpeechSynthesisVoice *PGVoiceFor(NSString *voiceURI, NSString *lang)
     [self.commandDelegate sendPluginResult:[CDVPluginResult resultWithStatus:CDVCommandStatus_OK] callbackId:command.callbackId];
 }
 
+- (void)openSettings:(CDVInvokedUrlCommand *)command
+{
+    // Only the public URL (App Review 2.5.1): it opens this app's page; the voices are under
+    // Settings → Accessibility → Spoken Content → Voices, which the app tells the user.
+    NSURL *url = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
+    NSString *callbackId = command.callbackId;
+    [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+        CDVPluginResult *result = [CDVPluginResult resultWithStatus:(success ? CDVCommandStatus_OK : CDVCommandStatus_ERROR)];
+        [self.commandDelegate sendPluginResult:result callbackId:callbackId];
+    }];
+}
+
 /** The page is reloading: its callbacks are gone, so is anything it queued. */
 - (void)onReset
 {

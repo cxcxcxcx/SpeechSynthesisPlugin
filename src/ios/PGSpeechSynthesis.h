@@ -16,5 +16,7 @@
 - (void)cancel:(CDVInvokedUrlCommand *)command;
 - (void)pause:(CDVInvokedUrlCommand *)command;
 - (void)resume:(CDVInvokedUrlCommand *)command;
+/** Opens the app's page in Settings (public UIApplicationOpenSettingsURLString), e.g. to get better voices. */
+- (void)openSettings:(CDVInvokedUrlCommand *)command;
 
 @end
