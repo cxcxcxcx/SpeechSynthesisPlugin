@@ -188,6 +188,13 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener {
             // the main thread from onInit, so an NPE here crashed the app; report no voices instead.
             Set<Voice> engineVoices = mTts.getVoices();
             this.voiceList = engineVoices;
+            // The voice the engine reads with when none is set (its default for the default language).
+            Voice engineDefault = null;
+            try {
+                engineDefault = mTts.getDefaultVoice();
+            } catch (RuntimeException e) {
+                // some engines throw here; then no voice is marked default
+            }
             for (Voice v : engineVoices == null ? new HashSet<Voice>() : engineVoices) {
                 Locale locale = v == null ? null : v.getLocale();
                 if (locale == null) {
@@ -203,7 +210,12 @@ public class SpeechSynthesis extends CordovaPlugin implements OnInitListener {
                     voice.put("lang", locale.getLanguage()+"-"+locale.getCountry());
                     voice.put("localService", !v.isNetworkConnectionRequired());
                     voice.put("quality", v.getQuality());
-                    voice.put("default", false);
+                    voice.put("default", engineDefault != null && v.getName().equals(engineDefault.getName()));
+                    // Google TTS lists voices whose data is not downloaded (feature "notInstalled"): a
+                    // -local voice then can't speak until the engine downloads it.
+                    Set<String> features = v.getFeatures();
+                    voice.put("notInstalled", features != null
+                        && features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
                 } catch (JSONException e) {
                     // should never happen
                 }

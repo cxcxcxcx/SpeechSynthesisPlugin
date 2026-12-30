@@ -2,7 +2,8 @@
 
 W3C Web Speech API - Speech synthesis plugin for PhoneGap
 
-- **Android**: `TextToSpeech`, every voice of the installed engines.
+- **Android**: `TextToSpeech`, every voice of the default engine. Each voice also has `default` (the engine's
+  default voice, 0.2.2) and `notInstalled` (0.2.2: Google TTS lists voices whose data is not downloaded yet).
 - **iOS** (0.2.0): `AVSpeechSynthesizer` instead of WKWebView's own `speechSynthesis`, which lists Apple's
   system voices only (WebKit keeps a voice only when `isSystemVoice`). This one lists every voice the app
   may use: downloaded Enhanced / Premium voices and voices of Speech Synthesis Provider extensions
